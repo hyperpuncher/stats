@@ -33,57 +33,75 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v7
+
       - uses: hyperpuncher/stats@v1
         with:
-          theme: catppuccin_latte aura
+          theme: iris_light iris_dark
           token: ${{ secrets.STATS_TOKEN || github.token }}
+          readme: README.md
           # exclude_repos: some-repo
+          # pins: repo-a repo-b owner/other-repo
 
-      # publish to a branch, as a commit with no parent, so the branch is always
-      # one commit deep and your default branch and contribution graph stay clean
+      # publish SVGs to a branch as a single parentless commit, so your default
+      # branch and contribution graph stay clean. README.md is only updated when
+      # the pin list itself changes.
       - name: Publish
         run: |
           set -euo pipefail
-          blob=$(gh api "repos/$GITHUB_REPOSITORY/git/blobs" \
-            -f content="$(base64 -w0 profile/card.svg)" -f encoding=base64 --jq .sha)
-          # content hashes are stable, so compare first and skip the rest of the
-          # calls on days when nothing about the card changed
-          if [ "$blob" = "$(gh api "repos/$GITHUB_REPOSITORY/contents/card.svg?ref=card" \
-            --jq .sha 2>/dev/null)" ]; then
+          entries=()
+          for f in profile/card.svg profile/pins/*.svg; do
+            [ -f "$f" ] || continue
+            rel="${f#profile/}"
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/git/blobs" \
+              -f content="$(base64 -w0 "$f")" -f encoding=base64 --jq .sha)
+            entries+=("$(jq -n --arg p "$rel" --arg s "$sha" '{path:$p,mode:"100644",type:"blob",sha:$s}')")
+          done
+          tree=$(printf '%s\n' "${entries[@]}" | jq -s '{tree:.}' \
+            | gh api "repos/$GITHUB_REPOSITORY/git/trees" --input - --jq .sha)
+          if [ "$tree" != "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/card" \
+            --jq .tree.sha 2>/dev/null)" ]; then
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/git/commits" \
+              -f message="chore: update card" -f tree="$tree" --jq .sha)
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/card" \
+              -f sha="$commit" -F force=true 2>/dev/null \
+              || gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+                -f ref=refs/heads/card -f sha="$commit"
+          else
             echo "card unchanged"
-            exit 0
           fi
-          tree=$(gh api "repos/$GITHUB_REPOSITORY/git/trees" \
-            -f "tree[][path]=card.svg" -f "tree[][mode]=100644" \
-            -f "tree[][type]=blob" -f "tree[][sha]=$blob" --jq .sha)
-          commit=$(gh api "repos/$GITHUB_REPOSITORY/git/commits" \
-            -f message="chore: update card" -f tree="$tree" --jq .sha)
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/card" \
-            -f sha="$commit" -F force=true 2>/dev/null \
-            || gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
-              -f ref=refs/heads/card -f sha="$commit"
+
+          if ! git diff --quiet README.md; then
+            cur=$(gh api "repos/$GITHUB_REPOSITORY/contents/README.md" --jq .sha)
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/README.md" \
+              -f message="chore: update pins in README" \
+              -f content="$(base64 -w0 README.md)" \
+              -f sha="$cur" >/dev/null
+          fi
 ```
 
-Then in your README, pointing at the branch:
-
-```md
-![my stats](https://raw.githubusercontent.com/USER/USER/card/card.svg)
-```
+With `readme: README.md`, the action writes the full `README.md` for you. If you want your own text above or below it, put `<!-- stats -->` (and optional `<!-- /stats -->`) in `README.md` and only that section is replaced.
 
 **why a branch and not the default branch.** commits, stars and language bytes move most days, so a daily card in your default branch is ~365 bot commits a year in the history you actually look at. on a `card` branch they cost nothing: the branch is rewritten as a single parentless commit each run, so it never grows past one commit, GitHub garbage-collects the replaced ones, and non-default branches don't appear in your contribution graph at all. raw.githubusercontent caches for a few minutes, so a reader may briefly see the previous card after a run.
 
 ## inputs
 
-| name            | default                 |                                                     |
-| --------------- | ----------------------- | --------------------------------------------------- |
-| `username`      | the repository owner    | whose stats to render                               |
-| `output`        | `profile/card.svg`      | where to write it                                   |
-| `theme`         | `catppuccin_latte aura` | light palette, then dark. one name uses it for both |
-| `langs_count`   | `16`                    | how many languages to list                          |
-| `exclude_repos` | none                    | space separated repo names to skip                  |
-| `token`         | `github.token`          | read access to the repos you want counted           |
+| name            | default                |                                                                  |
+| --------------- | ---------------------- | ---------------------------------------------------------------- |
+| `username`      | the repository owner   | whose stats to render                                            |
+| `output`        | `profile/card.svg`     | where to write the stats SVG                                     |
+| `theme`         | `iris_light iris_dark` | light palette, then dark. one name uses it for both              |
+| `width`         | `712`                  | width in pixels for both `card.svg` and pin rows                 |
+| `border`        | `auto`                 | `auto` (borderless when `bg=none`), `true`, or `false`           |
+| `langs_count`   | `16`                   | how many languages to list                                       |
+| `exclude_repos` | none                   | space separated repo names to skip                               |
+| `pins`          | none                   | space separated `repo` or `owner/repo` names to render as rows   |
+| `pins_dir`      | `profile/pins`         | directory where `header.svg` and pin row SVGs are written        |
+| `readme`        | none                   | README path to write (or patch after `<!-- stats -->` if present) |
+| `branch`        | `card`                 | branch name used in raw URLs when `readme` is set                |
+| `token`         | `github.token`         | read access to the repos you want counted                        |
 
-outputs: `path`, the file that was written.
+outputs: `path` (stats SVG path), `pins_dir` (pins directory).
 
 ## token
 
@@ -93,7 +111,7 @@ The action only reads and never writes to your repository, so a bad future relea
 
 ## themes
 
-`aura`, `catppuccin_latte`, `catppuccin_mocha`, `tokyonight`, `dracula`, `radical`, `gruvbox`, `onedark`, `github_dark`, `nord`, `synthwave`, `cobalt`, `monokai`, `ocean_dark`, `rose_pine`.
+`iris_light`, `iris_dark`, `primer_light`, `primer_dark`, `aura`, `catppuccin_latte`, `catppuccin_mocha`, `tokyonight`, `dracula`, `radical`, `gruvbox`, `onedark`, `github_dark`, `nord`, `synthwave`, `cobalt`, `monokai`, `ocean_dark`, `rose_pine`, `rose_pine_moon`, `rose_pine_dawn`.
 
 Colours match github-readme-stats, so names mean what you expect. To add one, append a `name:bg:title:text:icon` line to `CATALOG` in `gen.sh`.
 
