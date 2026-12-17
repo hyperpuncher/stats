@@ -466,6 +466,10 @@ EOF
 				$((PIN_LANG_X + 5)) "$p_color" $((PIN_LANG_X + 15)) "$p_lang_svg")
 		fi
 
+		row_line=""
+		[ "$p_idx" -lt $(( ${#PIN_LIST[@]} - 1 )) ] &&
+			row_line=$(printf '  <line class="line" x1="0" y1="31.5" x2="%d" y2="31.5" stroke-opacity="0.7"/>' "$CARD_W")
+
 		cat >"$p_file" <<EOF
 <svg width="$CARD_W" height="$PIN_H" viewBox="0 0 $CARD_W $PIN_H" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="$p_name_svg">
   <title>$p_name_svg</title>
@@ -482,7 +486,7 @@ $pin_css
   $lang_svg
   <use href="#i-star" class="star-icon" x="$PIN_STAR_X" y="9.5" width="13.5" height="13.5"/>
   <text class="stars num" x="$CARD_W" y="20" text-anchor="end">$p_stars_fmt</text>
-  <line class="line" x1="0" y1="31.5" x2="$CARD_W" y2="31.5" stroke-opacity="0.7"/>
+$row_line
 </svg>
 EOF
 		written=$((written + 1))
