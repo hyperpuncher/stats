@@ -248,6 +248,9 @@ until data=$(gh api graphql -f query="$query" -F login="$USER_NAME" 2>&1) && [[ 
 done
 
 # ------------------------------------------------------------------ parse
+# bash 5.2+ expands & in parameter substitution replacements unless disabled
+shopt -u patsub_replacement 2>/dev/null || true
+
 xml_esc() {
 	local s=$1
 	s=${s//&/&amp;}
