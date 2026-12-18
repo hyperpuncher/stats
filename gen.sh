@@ -462,7 +462,7 @@ EOF
 		lang_svg=""
 		if [ -n "$p_lang" ]; then
 			p_lang_svg=$(xml_esc "$p_lang")
-			lang_svg=$(printf '<circle cx="%d" cy="16" r="4.5" fill="#%s"/><text class="muted" x="%d" y="20">%s</text>' \
+			lang_svg=$(printf '<circle cx="%d" cy="13" r="4.5" fill="#%s"/><text class="muted" x="%d" y="17">%s</text>' \
 				$((PIN_LANG_X + 5)) "$p_color" $((PIN_LANG_X + 15)) "$p_lang_svg")
 		fi
 
@@ -481,11 +481,11 @@ $pin_css
   <defs>
     <symbol id="i-star" viewBox="0 0 16 16"><path fill-rule="evenodd" d="$STAR_PATH"/></symbol>
   </defs>
-  <text class="name" x="0" y="20">$p_name_svg</text>
-  <text class="desc" x="$PIN_DESC_X" y="20">$p_desc_svg</text>
+  <text class="name" x="0" y="17">$p_name_svg</text>
+  <text class="desc" x="$PIN_DESC_X" y="17">$p_desc_svg</text>
   $lang_svg
-  <use href="#i-star" class="star-icon" x="$PIN_STAR_X" y="9.5" width="13.5" height="13.5"/>
-  <text class="stars num" x="$CARD_W" y="20" text-anchor="end">$p_stars_fmt</text>
+  <use href="#i-star" class="star-icon" x="$PIN_STAR_X" y="6.5" width="13.5" height="13.5"/>
+  <text class="stars num" x="$CARD_W" y="17" text-anchor="end">$p_stars_fmt</text>
 $row_line
 </svg>
 EOF
